@@ -207,7 +207,7 @@ def _print_target(frame, number, item, expected, record, events, retry=False):
     issue.click(timeout=10000)
     support.phase(path, journal, "인쇄창 대기")
 
-    window = core.wait_printer(frame, events)
+    window, printer = core.wait_printer(frame, events)
     check_running(frame, events)
     core.web_guard(frame)
 
@@ -240,7 +240,7 @@ def _print_target(frame, number, item, expected, record, events, retry=False):
         "인쇄창을 맨 앞으로 가져오지 못했습니다.",
     )
 
-    output = core.printer_check(window)
+    core.printer_check(window, printer)
     check_running(frame, events)
 
     journal["mouse_click_attempts"] = [{
@@ -254,6 +254,8 @@ def _print_target(frame, number, item, expected, record, events, retry=False):
     )
     core.save_json(path, journal)
 
+    support.phase(path, journal, "출력 버튼 요청 직전")
+    output, _ = core.printer_check(window, printer)
     core.require(
         foreground() == window.handle
         and not core.STORE.stop_requested(),
@@ -261,7 +263,6 @@ def _print_target(frame, number, item, expected, record, events, retry=False):
     )
 
     # 출력 요청은 한 번만 합니다.
-    support.phase(path, journal, "출력 버튼 요청 직전")
     output.click_input()
     support.phase(path, journal, "출력 버튼 요청 반환")
 
@@ -459,7 +460,7 @@ def main():
                         f"{number} | {item['address']}"
                     )
 
-                print(core.printer_description())
+                print(core.PRINTER_NOTICE)
                 print(
                     "Y 이후에는 마우스·키보드를 조작하지 말고 "
                     "기다리세요."

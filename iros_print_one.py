@@ -27,29 +27,7 @@ CELLS = (
 )
 
 TITLE = "[대법원 등기 인터넷서비스] - [인쇄]"
-
-def printer_settings():
-    path = Path(__file__).with_name("printer.json")
-    require(path.is_file(), "실제 인쇄 전 printer.json에 프린터를 설정하세요.")
-    try:
-        config = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as error:
-        raise StopWork("printer.json을 읽지 못했습니다.") from error
-    require(isinstance(config, dict) and all(
-        isinstance(config.get(key), str) and config[key].strip()
-        for key in ("display_name", "driver", "port")
-    ), "printer.json에 표시 이름, 드라이버, 포트를 모두 입력하세요.")
-    return {
-        312: ("ComboBox", config["display_name"]),
-        313: ("Static", config["driver"]),
-        314: ("Static", config["port"]),
-        315: ("Static", "[지원 가능]"),
-    }
-
-
-def printer_description():
-    settings = printer_settings()
-    return f"선택한 프린터 {settings[312][1]} / {settings[313][1]} / {settings[314][1]}"
+PRINTER_NOTICE = "인터넷등기소 인쇄창에 선택된 지원 프린터로 출력합니다."
 
 
 def compact(text):
@@ -321,7 +299,7 @@ def native_windows():
     return retry_native_window_scan(_read_native_windows_once)
 
 
-def printer_check(window):
+def printer_check(window, expected_printer=None):
     require(
         window.window_text().strip() == TITLE,
         "인쇄창 제목이 다릅니다.",
@@ -349,12 +327,23 @@ def printer_check(window):
 
         return matches[0]
 
-    for identifier, (cls, expected) in printer_settings().items():
-        require(
-            compact(control(identifier, cls).window_text())
-            == compact(expected),
-            f"프린터 정보가 예상과 다릅니다: {identifier}",
-        )
+    selection = control(312, "ComboBox")
+    index = selection.selected_index()
+    require(0 <= index < selection.item_count(), "인쇄창에 선택된 프린터가 없습니다.")
+    printer = (
+        selection.item_texts()[index].strip(),
+        control(313, "Static").window_text().strip(),
+        control(314, "Static").window_text().strip(),
+    )
+    require(all(printer), "프린터 이름, 드라이버 또는 포트를 읽지 못했습니다.")
+    require(
+        compact(control(315, "Static").window_text()) == "[지원가능]",
+        "선택된 프린터에서 등기사항증명서 발급 지원을 확인하지 못했습니다.",
+    )
+    require(
+        expected_printer is None or printer == expected_printer,
+        "출력 직전에 선택된 프린터 정보가 바뀌었습니다.",
+    )
 
     button = control(1, "Button")
 
@@ -362,8 +351,9 @@ def printer_check(window):
         button.window_text().strip() == "출력",
         "출력 버튼 이름이 다릅니다.",
     )
+    require(index == selection.selected_index(), "확인 중 선택된 프린터가 바뀌었습니다.")
 
-    return button
+    return button, printer
 
 
 def wait_printer(frame, unexpected):
@@ -417,7 +407,7 @@ def wait_printer(frame, unexpected):
             if len(pages) == 1 and pages[0] is frame.page:
                 try:
                     # 창이 보여도 프린터 정보를 읽는 중일 수 있습니다.
-                    printer_check(window)
+                    _, printer = printer_check(window)
 
                     # 전환 중 안내가 남아 있으면 닫지 않고 기다립니다.
                     web_guard(frame)
@@ -439,8 +429,8 @@ def wait_printer(frame, unexpected):
                     )
 
                     unexpected.clear()
-                    print("정상 인쇄창과 프린터 준비 완료.")
-                    return window
+                    print(f"선택된 프린터 확인 / {printer[0]}")
+                    return window, printer
 
             else:
                 last_reason = (
@@ -566,7 +556,7 @@ def print_one(browser):
             f"\n엑셀 {record['row']}행 / {number}\n"
             f"{item['address']}"
         )
-        print(printer_description())
+        print(PRINTER_NOTICE)
         print(
             "승인하면 발급 후 실제 출력까지 한 번 진행합니다."
         )
@@ -638,7 +628,7 @@ def print_one(browser):
         path, journal = reserve(number, record, before)
         button.click(timeout=10000)
 
-        window = wait_printer(frame, unexpected)
+        window, printer = wait_printer(frame, unexpected)
 
         require(
             not STORE.stop_requested() and not unexpected,
@@ -664,7 +654,7 @@ def print_one(browser):
             "인쇄창 구성이 변경됐습니다.",
         )
 
-        printer_check(window)
+        printer_check(window, printer)
 
         journal.update(
             status="출력 요청 전 기록",
@@ -678,7 +668,7 @@ def print_one(browser):
         )
         web_guard(frame)
 
-        output = printer_check(window)
+        output, _ = printer_check(window, printer)
 
         # 실제 출력 요청은 한 번만 합니다.
         output.click()

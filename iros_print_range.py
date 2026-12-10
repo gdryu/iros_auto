@@ -457,7 +457,7 @@ def main():
                         print(f"현재 조회 조건의 첫 건부터 최대 {count}건을 처리합니다.")
                         print("선택 명단과 다른 건이나 기존 시도 기록이 나오면 출력하지 않고 멈춥니다.")
 
-                    print(core.printer_description())
+                    print(core.PRINTER_NOTICE)
                     core.require(core.ask_key("위 방식과 대상의 실제 출력을 승인할까요?", "승인") == "승인",
                                  "취소했습니다.")
                     printing = True
