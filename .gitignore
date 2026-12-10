@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+printer.json
+*.xlsx
+iros_private/
+iros_records/
+iros_payments/
+iros_print_history/
+iros_recovery/
+iros_print_diagnostics/
+iros_print_scan_checkpoints/
